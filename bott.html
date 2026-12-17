@@ -1,0 +1,74 @@
+ <!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Talking Bot</title>
+<style>
+body{margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;
+background:linear-gradient(#2d2850,#4040a8);font-family:system-ui,sans-serif;color:#fff}
+canvas{image-rendering:pixelated;width:360px;height:420px}
+#bubble{min-height:48px;max-width:420px;background:#fff;color:#222;padding:10px 16px;border-radius:14px;font-weight:600;text-align:center;opacity:0;transition:.2s}
+#bubble.on{opacity:1}
+.row{display:flex;gap:8px}
+input{width:280px;padding:10px;border-radius:8px;border:0;font-size:15px}
+button{padding:10px 16px;border:0;border-radius:8px;background:#ff3fa4;color:#fff;font-weight:700;cursor:pointer}
+a{color:#ff7cc4;font-size:13px}
+</style></head><body>
+<div id="bubble"></div>
+<canvas id="c" width="30" height="35"></canvas>
+<div class="row">
+<input id="t" value="Hello! I am your talking bot. Nice to meet you!">
+<button id="go">Speak</button><button id="stop" style="background:#555">Stop</button>
+</div>
+<script>
+const cv=document.getElementById('c'),g=cv.getContext('2d');
+const O='#f5a623',L='#ffd23f',D='#8a3b1e',K='#111',C='#22e6f0',B='#a0522d';
+let talking=false,mouth=0,t0=0,blinkUntil=0,nextBlink=1500;
+const r=(x,y,w,h,c)=>{g.fillStyle=c;g.fillRect(Math.round(x),Math.round(y),w,h)};
+function draw(ts){
+  g.clearRect(0,0,30,35);
+  const bob=Math.round(Math.sin(ts/260)*(talking?1:0.6));
+  const y=bob+2;
+  if(ts>nextBlink){blinkUntil=ts+130;nextBlink=ts+2000+Math.random()*2500}
+  const blink=ts<blinkUntil;
+  const swing=talking?Math.round(Math.sin(ts/120)*2):0;
+  // shadow
+  r(8,32,14,1,'rgba(0,0,0,.3)');
+  // legs
+  r(9,y+23,5,3,B);r(16,y+23,5,3,B);r(8,y+26,6,2,D);r(16,y+26,6,2,D);
+  // body
+  r(9,y+16,12,7,D);r(10,y+16,10,6,O);r(10,y+16,10,1,L);
+  r(10,y+21,10,1,K);
+  r(13,y+17,4,4,D);r(14,y+18,2,2,C);
+  if(talking&&Math.floor(ts/150)%2)r(14,y+18,2,2,'#fff');
+  // arms
+  r(5,y+16+swing,4,3,D);r(4,y+17+swing,3,3,O);
+  r(21,y+16-swing,4,3,D);r(23,y+17-swing,3,3,O);
+  // ears/horns
+  r(5,y+4,3,5,D);r(6,y+5,2,3,O);r(11,y,3,3,D);r(12,y+1,1,2,O);
+  r(22,y+4,3,5,D);r(22,y+5,2,3,O);
+  // head
+  r(7,y+2,16,14,D);r(8,y+3,14,12,O);r(8,y+3,14,2,L);
+  // visor
+  r(9,y+6,12,6,K);
+  if(blink){r(10,y+9,4,1,C);r(16,y+9,4,1,C)}
+  else{r(10,y+7,4,4,C);r(16,y+7,4,4,C);r(10,y+7,1,1,'#fff');r(16,y+7,1,1,'#fff')}
+  // mouth
+  const h=talking?mouth:0;
+  if(h>0){r(12,y+12,6,h+1,K);if(h>1)r(13,y+12+h,4,1,C)}
+  else r(12,y+13,6,1,K);
+  requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+const bubble=document.getElementById('bubble');
+let mt;
+function startTalk(){talking=true;clearInterval(mt);mt=setInterval(()=>mouth=Math.floor(Math.random()*3),110)}
+function stopTalk(){talking=false;mouth=0;clearInterval(mt);bubble.classList.remove('on')}
+document.getElementById('go').onclick=()=>{
+  const txt=document.getElementById('t').value.trim();if(!txt)return;
+  speechSynthesis.cancel();
+  const u=new SpeechSynthesisUtterance(txt);u.pitch=1.4;u.rate=1;
+  u.onstart=()=>{startTalk();bubble.textContent=txt;bubble.classList.add('on')};
+  u.onend=u.onerror=stopTalk;
+  speechSynthesis.speak(u);
+};
+document.getElementById('stop').onclick=()=>{speechSynthesis.cancel();stopTalk()};
+</script>
+</body></html>
