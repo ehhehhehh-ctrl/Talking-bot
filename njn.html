@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Talking Bot</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;
+background:linear-gradient(#2d2850,#4040a8);font-family:system-ui,sans-serif;color:#fff;padding:12px;transition:background .6s}
+body.night{background:linear-gradient(#05050f,#1a1a55)}
+#stage{position:relative;width:100%;max-width:560px;height:min(48vh,360px);overflow:hidden;border-radius:16px;background:rgba(0,0,0,.15)}
+#ground{position:absolute;bottom:0;left:0;right:0;height:18px;background:#23204a}
+canvas{position:absolute;bottom:14px;left:0;height:92%;aspect-ratio:30/35;image-rendering:pixelated;cursor:pointer;transition:left .05s linear}
+#bubble{min-height:46px;max-width:520px;width:100%;background:#fff;color:#222;padding:10px 16px;border-radius:14px;font-weight:600;text-align:center;opacity:0;transition:.2s}
+#bubble.on{opacity:1}
+.row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;width:100%;max-width:560px}
+input[type=text]{flex:1;min-width:200px;padding:10px;border-radius:8px;border:0;font-size:15px}
+select{padding:8px;border-radius:8px;border:0;max-width:180px}
+button{padding:10px 14px;border:0;border-radius:8px;background:#ff3fa4;color:#fff;font-weight:700;cursor:pointer}
+button.alt{background:#5560c8}
+button.rec{background:#e53935}
+small{opacity:.7}
+</style>
+</head>
+<body>
+<div id="bubble"></div>
+<div id="stage"><canvas id="c" width="30" height="35"></canvas><div id="ground"></div></div>
+
+<div class="row">
+  <input type="text" id="t" placeholder="Type something and press Chat or Say">
+  <button id="chat">Chat</button>
+  <button id="say" class="alt">Say exactly</button>
+  <button id="mic" class="alt">🎤 Mic</button>
+  <button id="stop" class="alt">Stop</button>
+</div>
+<div class="row">
+  <select id="lang"><option value="en-IN">English</option><option value="ta-IN">தமிழ் (Tamil)</option></select>
+  <select id="voice"></select>
+  <select id="mood">
+    <option value="normal">Mood: Normal</option><option value="happy">Happy</option>
+    <option value="sad">Sad</option><option value="angry">Angry</option><option value="surprised">Surprised</option>
+  </select>
+  <button class="alt" id="walk">Walk</button>
+  <button class="alt" id="theme">Day/Night</button>
+  <label><input type="checkbox" id="sfx" checked> Beeps</label>
+</div>
+<small>Try: hello, joke, time, your name, how are you, dance</small>
+
+<script>
+const cv=document.getElementById('c'),g=cv.getContext('2d');
+const O='#f5a623',L='#ffd23f',D='#8a3b1e',K='#111',C='#22e6f0',B='#a0522d';
+const $=id=>document.getElementById(id);
+const r=(x,y,w,h,c)=>{g.fillStyle=c;g.fillRect(Math.round(x),Math.round(y),w,h)};
+
+let talking=false,mouth=0,mood='normal',walking=false,posX=0.5,dir=1,
+    blinkUntil=0,nextBlink=1500,jumpT=-1,lastAct=performance.now(),danceUntil=0,mt;
+
+function eyes(y,blink){
+  if(blink){r(10,y+9,4,1,C);r(16,y+9,4,1,C);return}
+  if(mood==='happy'){r(10,y+9,1,1,C);r(11,y+8,2,1,C);r(13,y+9,1,1,C);r(16,y+9,1,1,C);r(17,y+8,2,1,C);r(19,y+9,1,1,C);return}
+  if(mood==='sad'){r(10,y+8,4,3,C);r(16,y+8,4,3,C);r(10,y+7,2,1,K);r(18,y+7,2,1,K);return}
+  if(mood==='angry'){r(10,y+8,4,3,C);r(16,y+8,4,3,C);r(10,y+7,1,1,K);r(11,y+7,1,1,K);r(12,y+8,2,1,K);r(19,y+7,1,1,K);r(18,y+7,1,1,K);r(16,y+8,2,1,K);return}
+  if(mood==='surprised'){r(10,y+6,4,5,C);r(16,y+6,4,5,C);r(11,y+7,1,1,'#fff');r(17,y+7,1,1,'#fff');return}
+  r(10,y+7,4,4,C);r(16,y+7,4,4,C);r(10,y+7,1,1,'#fff');r(16,y+7,1,1,'#fff');
+}
+
+function draw(ts){
+  g.clearRect(0,0,30,35);
+  let y=Math.round(Math.sin(ts/260)*(talking?1:0.6))+2;
+  if(jumpT>=0){const p=(ts-jumpT)/500;if(p>=1)jumpT=-1;else y-=Math.round(Math.sin(p*Math.PI)*5)}
+  const dancing=ts<danceUntil;
+  if(dancing)y+=Math.round(Math.abs(Math.sin(ts/130))*-2);
+  if(ts>nextBlink){blinkUntil=ts+130;nextBlink=ts+2000+Math.random()*2500}
+  const step=walking||dancing?Math.floor(ts/140)%2:0;
+  const swing=talking?Math.round(Math.sin(ts/120)*2):(walking?(step?2:-2):(dancing?Math.round(Math.sin(ts/130)*3):0));
+  const armUp=(mood==='happy'||mood==='surprised')&&!walking?-2:0;
+  r(8,32,14,1,'rgba(0,0,0,.3)');
+  const l1=step?2:0,l2=step?0:2;
+  r(9,y+23-l1,5,3,B);r(16,y+23-l2,5,3,B);r(8,y+26-l1,6,2,D);r(16,y+26-l2,6,2,D);
+  r(9,y+16,12,7,D);r(10,y+16,10,6,O);r(10,y+16,10,1,L);r(10,y+21,10,1,K);
+  r(13,y+17,4,4,D);
+  const chest=mood==='angry'?'#ff4040':mood==='sad'?'#6688ff':C;
+  r(14,y+18,2,2,talking&&Math.floor(ts/150)%2?'#fff':chest);
+  r(5,y+16+swing+armUp,4,3,D);r(4,y+17+swing+armUp,3,3,O);
+  r(21,y+16-swing+armUp,4,3,D);r(23,y+17-swing+armUp,3,3,O);
+  r(5,y+4,3,5,D);r(6,y+5,2,3,O);r(11,y,3,3,D);r(12,y+1,1,2,O);
+  r(22,y+4,3,5,D);r(22,y+5,2,3,O);
+  r(7,y+2,16,14,D);r(8,y+3,14,12,O);r(8,y+3,14,2,L);
+  r(9,y+6,12,6,K);
+  eyes(y,ts<blinkUntil);
+  const h=talking?mouth:0;
+  if(h>0){r(12,y+12,6,h+1,K);if(h>1)r(13,y+12+h,4,1,C)}
+  else if(mood==='happy')r(12,y+13,6,1,K);
+  else if(mood==='sad'){r(13,y+13,4,1,K)}
+  else r(12,y+13,6,1,K);
+
+  if(walking){posX+=dir*0.003;if(posX>0.78){dir=-1}if(posX<0.02){dir=1}}
+  else posX+=(0.5-posX)*0.02;
+  cv.style.left=(posX*100)+'%';
+
+  if(!talking&&!walking&&ts-lastAct>12000){lastAct=ts;idle()}
+  requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+
+const bubble=$('bubble');
+let actx;
+function beep(f=600,d=0.05){
+  if(!$('sfx').checked)return;
+  try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();
+    const o=actx.createOscillator(),gn=actx.createGain();
+    o.type='square';o.frequency.value=f+Math.random()*200;gn.gain.value=0.04;
+    o.connect(gn);gn.connect(actx.destination);o.start();o.stop(actx.currentTime+d);}catch(e){}
+}
+
+function startTalk(txt){
+  talking=true;lastAct=performance.now();
+  bubble.textContent=txt;bubble.classList.add('on');
+  clearInterval(mt);mt=setInterval(()=>mouth=Math.floor(Math.random()*3),110);
+}
+function stopTalk(){
+  talking=false;mouth=0;clearInterval(mt);
+  setTimeout(()=>{if(!talking)bubble.classList.remove('on')},1500);
+}
+
+let voices=[];
+function loadVoices(){
+  voices=speechSynthesis.getVoices();
+  const lang=$('lang').value.slice(0,2);
+  const list=voices.filter(v=>v.lang.toLowerCase().startsWith(lang));
+  const use=list.length?list:voices;
+  $('voice').innerHTML=use.map(v=>`<option value="${v.name}">${v.name} (${v.lang})</option>`).join('')||'<option>Default voice</option>';
+}
+speechSynthesis.onvoiceschanged=loadVoices;loadVoices();
+$('lang').onchange=loadVoices;
+$('mood').onchange=e=>mood=e.target.value;
+
+function speak(txt,m){
+  if(!txt)return;
+  if(m){mood=m;$('mood').value=m}
+  speechSynthesis.cancel();
+  const u=new SpeechSynthesisUtterance(txt);
+  u.lang=$('lang').value;
+  const v=voices.find(v=>v.name===$('voice').value);if(v)u.voice=v;
+  u.pitch=mood==='sad'?1:mood==='angry'?0.8:1.4;
+  u.rate=mood==='angry'?1.1:mood==='sad'?0.85:1;
+  u.onstart=()=>startTalk(txt);
+  u.onboundary=()=>beep(500+(mood==='happy'?200:0));
+  u.onend=u.onerror=stopTalk;
+  speechSynthesis.speak(u);
+}
+
+const T={
+ en:{
+  hello:["Hello! I am your talking bot.","Hi there! Nice to see you!"],
+  how:["I am running at one hundred percent power!"],
+  name:["My name is Bolt. I live inside your browser."],
+  joke:["Why did the robot go on vacation? It needed to recharge its batteries!","What do you call a robot who loves to dance? A boogie bot!"],
+  sad:["Oh no, that makes me sad."],
+  angry:["Grr! I am not happy about that!"],
+  thanks:["You are welcome!"],
+  bye:["Goodbye! See you soon!"],
+  dance:["Time to dance! Beep boop!"],
+  other:["Interesting! Tell me more.","I heard you say: "]
+ },
+ ta:{
+  hello:["வணக்கம்! நான் உங்கள் பேசும் ரோபோ."],
+  how:["நான் நன்றாக இருக்கிறேன்!"],
+  name:["என் பெயர் போல்ட்."],
+  joke:["ரோபோ ஏன் விடுமுறைக்கு சென்றது? பேட்டரி சார்ஜ் செய்ய!"],
+  sad:["அச்சச்சோ, எனக்கு வருத்தமாக இருக்கிறது."],
+  angry:["கோபமாக இருக்கிறது!"],
+  thanks:["பரவாயில்லை!"],
+  bye:["போய் வருகிறேன்!"],
+  dance:["நடனமாடலாம்!"],
+  other:["சுவாரஸ்யம்! மேலும் சொல்லுங்கள்.","நீங்கள் சொன்னது: "]
+ }
+};
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+
+function reply(input){
+  const s=input.toLowerCase(),L=$('lang').value.startsWith('ta')?T.ta:T.en;
+  const has=(...w)=>w.some(x=>s.includes(x));
+  if(has('hello','hi','hey','வணக்கம்'))return[pick(L.hello),'happy'];
+  if(has('how are','எப்படி'))return[pick(L.how),'happy'];
+  if(has('name','பெயர்'))return[pick(L.name),'normal'];
+  if(has('joke','நகைச்சுவை'))return[pick(L.joke),'happy'];
+  if(has('time','நேரம்')){const t=new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});return[($('lang').value.startsWith('ta')?'இப்போது நேரம் ':'The time is ')+t,'normal']}
+  if(has('date','today','தேதி')){return[new Date().toDateString(),'normal']}
+  if(has('sad','cry'))return[pick(L.sad),'sad'];
+  if(has('angry','mad'))return[pick(L.angry),'angry'];
+  if(has('thank','நன்றி'))return[pick(L.thanks),'happy'];
+  if(has('bye','போய்'))return[pick(L.bye),'sad'];
+  if(has('dance','நடனம்')){danceUntil=performance.now()+4000;return[pick(L.dance),'happy']}
+  if(has('wow','surprise'))return[pick(L.other.slice(0,1)),'surprised'];
+  return[pick(L.other.slice(0,1))+' '+L.other[1]+input,'normal'];
+}
+
+$('say').onclick=()=>speak($('t').value.trim());
+$('chat').onclick=()=>{const v=$('t').value.trim();if(!v)return;const[a,m]=reply(v);speak(a,m)};
+$('t').onkeydown=e=>{if(e.key==='Enter')$('chat').click()};
+$('stop').onclick=()=>{speechSynthesis.cancel();stopTalk()};
+$('walk').onclick=()=>{walking=!walking;$('walk').textContent=walking?'Stop walking':'Walk'};
+$('theme').onclick=()=>document.body.classList.toggle('night');
+
+cv.onclick=()=>{
+  jumpT=performance.now();lastAct=jumpT;beep(900,0.12);
+  const l=$('lang').value.startsWith('ta')?["ஹே! கிச்சுகிச்சு!","ஐயோ!"]:["Hehe, that tickles!","Boop!","Hey, stop poking me!"];
+  if(!talking)speak(pick(l),'surprised');
+};
+
+function idle(){
+  const L=$('lang').value.startsWith('ta')?["நான் இங்கே தான் இருக்கிறேன்!"]:["Beep boop. I am bored.","Anyone there?","*yawn* I need a recharge.","Type something to chat with me!"];
+  const a=Math.random();
+  if(a<0.4){walking=true;setTimeout(()=>{walking=false;$('walk').textContent='Walk'},3000)}
+  else if(a<0.7){jumpT=performance.now()}
+  else speak(pick(L),'normal');
+}
+
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+if(!SR){$('mic').style.display='none'}
+else $('mic').onclick=()=>{
+  const rec=new SR();rec.lang=$('lang').value;rec.interimResults=false;
+  $('mic').classList.add('rec');$('mic').textContent='Listening...';
+  rec.onresult=e=>{const v=e.results[0][0].transcript;$('t').value=v;const[a,m]=reply(v);speak(a,m)};
+  rec.onend=rec.onerror=()=>{$('mic').classList.remove('rec');$('mic').textContent='🎤 Mic'};
+  rec.start();
+};
+
+setTimeout(()=>speak($('lang').value.startsWith('ta')?'வணக்கம்!':'Hello! Tap me or type something.','happy'),600);
+</script>
+</body>
+</html>
